@@ -1,0 +1,145 @@
+html, body, #app { margin: 0; height: 100%; overflow: hidden; }
+canvas { display: block; }
+
+#camera-buttons { position: fixed; top: 12px; left: 12px; display: flex; gap: 6px; }
+#camera-buttons button {
+  font: 14px system-ui, sans-serif; padding: 6px 12px; cursor: pointer;
+  color: #eee; background: rgba(0, 0, 0, 0.5); border: 1px solid #666; border-radius: 6px;
+}
+#camera-buttons button.active { background: #fff; color: #111; border-color: #fff; }
+
+#inset {
+  position: fixed; box-sizing: border-box; cursor: pointer;
+  border: 2px solid rgba(255, 255, 255, 0.8); border-radius: 4px;
+}
+#inset:hover { border-color: #fff; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.3); }
+#inset[hidden] { display: none; }
+#inset span {
+  position: absolute; top: 6px; left: 6px; padding: 2px 8px;
+  font: 12px system-ui, sans-serif; color: #eee; background: rgba(0, 0, 0, 0.6); border-radius: 4px;
+}
+
+#hints {  /* sits to the right of the Home button */
+  position: fixed; left: 100px; bottom: 15px; padding: 4px 10px;
+  font: 12px system-ui, sans-serif; color: #ddd; background: rgba(0, 0, 0, 0.5); border-radius: 4px;
+  pointer-events: none;
+}
+#hints[hidden] { display: none; }
+
+#focal-panel {
+  padding: 8px 10px; flex-shrink: 0;
+  font: 12px system-ui, sans-serif; color: #eee; background: rgba(0, 0, 0, 0.55); border-radius: 6px;
+}
+#focal-panel .row { display: flex; justify-content: space-between; align-items: baseline; }
+#focal-panel strong { font-size: 14px; }
+#focal-panel input { width: 100%; margin: 6px 0; }
+#focal-panel .presets { display: flex; gap: 4px; }
+#focal-panel .presets button {
+  flex: 1; padding: 3px 0; font: 11px system-ui, sans-serif; cursor: pointer;
+  color: #eee; background: rgba(255, 255, 255, 0.08); border: 1px solid #555; border-radius: 4px;
+}
+#focal-panel .presets button.active { background: #fff; color: #111; border-color: #fff; }
+#focal-panel .still-tools { display: flex; gap: 4px; margin-top: 6px; }
+#focal-panel .still-tools button {
+  display: grid; place-items: center; padding: 4px 8px; font: 11px system-ui, sans-serif; cursor: pointer;
+  color: #eee; background: rgba(255, 255, 255, 0.08); border: 1px solid #555; border-radius: 4px;
+}
+#focal-panel .still-tools button[hidden] { display: none; }
+#focal-panel .still-tools .still-save { flex: 1; }
+#focal-panel .still-tools button:hover { background: rgba(255, 255, 255, 0.18); }
+#focal-panel .still-status { margin-top: 4px; font-size: 11px; color: #aaa; word-break: break-all; }
+#focal-panel .still-status:empty { display: none; }
+
+/* Right-hand column: lens panel + Transform panel */
+#side-panels {
+  position: fixed; top: 12px; right: 12px; width: 220px;
+  display: flex; flex-direction: column; gap: 8px;
+  /* stop above the small CineCam window (28% of the window height) and scroll if needed */
+  max-height: calc(72vh - 36px); overflow-y: auto; scrollbar-width: thin;
+}
+
+/* Transform panel, styled after Blender's */
+.transform-panel {
+  flex-shrink: 0;
+  padding: 8px 10px 10px; border-radius: 6px;
+  font: 12px system-ui, sans-serif; color: #ddd; background: rgba(40, 40, 40, 0.92);
+  user-select: none;
+}
+.transform-panel .panel-title { font-weight: 600; margin-bottom: 4px; }
+.transform-panel .group-title { margin: 8px 0 4px; color: #bbb; }
+.transform-panel .spin-row { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+.transform-panel .spin {
+  flex: 1; position: relative; display: flex; align-items: center; height: 22px;
+  background: #545454; border-radius: 4px; cursor: ew-resize; overflow: hidden;
+}
+.transform-panel .spin:hover { background: #656565; }
+.transform-panel .spin.editing { background: #1d1d1d; cursor: text; }
+.transform-panel .axis { padding-left: 18px; color: #ccc; }
+.transform-panel .value { margin-left: auto; padding-right: 18px; color: #fff; }
+.transform-panel .spin input {
+  position: absolute; inset: 0; width: 100%; box-sizing: border-box; padding: 0 8px;
+  font: inherit; color: #fff; background: transparent; border: 1px solid #4772b3; border-radius: 4px; outline: none;
+}
+.transform-panel .step {
+  position: absolute; top: 0; bottom: 0; width: 16px; padding: 0;
+  font: 14px system-ui, sans-serif; color: #ddd; background: transparent; border: 0; cursor: pointer;
+  opacity: 0;
+}
+.transform-panel .step.dec { left: 0; }
+.transform-panel .step.inc { right: 0; }
+.transform-panel .spin:hover .step { opacity: 1; }
+.transform-panel .step:hover { background: rgba(255, 255, 255, 0.12); }
+.transform-panel .spin.editing .step { display: none; }
+
+/* Outliner (top-left, under the camera buttons), styled after Blender's */
+#outliner {
+  position: fixed; top: 52px; left: 12px; width: 170px; padding: 6px;
+  font: 12px system-ui, sans-serif; color: #ddd; background: rgba(40, 40, 40, 0.92); border-radius: 6px;
+}
+#outliner .outliner-header { display: flex; align-items: center; justify-content: space-between; padding: 0 0 4px 6px; }
+#outliner .outliner-title { font-weight: 600; }
+#outliner .outliner-tools { display: flex; gap: 4px; }
+#outliner .outliner-delete {
+  display: grid; place-items: center; width: 22px; height: 22px; padding: 0; color: #ddd; cursor: pointer;
+  background: rgba(255, 255, 255, 0.08); border: 0; border-radius: 4px;
+}
+#outliner .outliner-delete:hover:not(:disabled) { color: #fff; background: #b34747; }
+#outliner .outliner-delete:disabled { opacity: 0.35; cursor: default; }
+#outliner .outliner-add {
+  width: 22px; height: 22px; padding: 0; font: 16px/1 system-ui, sans-serif; color: #ddd; cursor: pointer;
+  background: rgba(255, 255, 255, 0.08); border: 0; border-radius: 4px; transition: transform 0.15s;
+}
+#outliner .outliner-add:hover { background: rgba(255, 255, 255, 0.16); }
+#outliner .outliner-add.open { transform: rotate(45deg); color: #fff; background: #4772b3; }  /* + turns into x */
+#outliner .outliner-add-menu { margin-bottom: 6px; padding: 4px; background: rgba(0, 0, 0, 0.3); border-radius: 4px; }
+#outliner .outliner-add-menu[hidden] { display: none; }
+#outliner .outliner-add-heading {
+  display: flex; align-items: center; gap: 4px; width: 100%; padding: 6px 6px 2px; cursor: pointer;
+  font: 10px system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: #888;
+  text-align: left; background: transparent; border: 0; border-radius: 4px;
+}
+#outliner .outliner-add-heading:first-child { padding-top: 2px; }
+#outliner .outliner-add-heading:hover { color: #ccc; }
+#outliner .outliner-add-heading .chevron { display: inline-block; width: 10px; transition: transform 0.15s; }
+#outliner .outliner-add-heading[aria-expanded="false"] .chevron { transform: rotate(-90deg); }
+#outliner .outliner-add-group[hidden] { display: none; }
+#outliner .outliner-list { max-height: calc(100vh - 200px); overflow-y: auto; }
+#outliner .outliner-row {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px;
+  font: inherit; color: #ddd; text-align: left; background: transparent; border: 0; border-radius: 4px; cursor: pointer;
+}
+#outliner .outliner-row:hover { background: rgba(255, 255, 255, 0.08); }
+#outliner .outliner-row.selected { color: #fff; background: #4772b3; }
+#outliner .icon { display: grid; place-items: center; color: #e0a458; }
+#outliner .outliner-row.selected .icon { color: #fff; }
+/* Dot on the shot camera (the one shown in the preview, lens and Transform panels) */
+#outliner .outliner-row.shot::after { content: ''; width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: #e0a458; }
+#outliner .outliner-row.shot.selected::after { background: #fff; }
+
+/* Back-to-homepage button (bottom-left, defined in viewer.html) */
+#home-button {
+  position: fixed; left: 12px; bottom: 12px; padding: 6px 12px;
+  font: 14px system-ui, sans-serif; color: #eee; text-decoration: none;
+  background: rgba(0, 0, 0, 0.5); border: 1px solid #666; border-radius: 6px;
+}
+#home-button:hover { background: #fff; color: #111; border-color: #fff; }

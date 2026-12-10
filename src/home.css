@@ -1,0 +1,25 @@
+/* Homepage: same dark look as the viewer's panels */
+html, body { margin: 0; height: 100%; }
+body {
+  display: grid; place-items: center;
+  font-family: system-ui, sans-serif; color: #e6e6e6;
+  background: radial-gradient(ellipse at top, #2b2d33 0%, #16171a 70%);
+}
+
+.home { max-width: 560px; padding: 32px; text-align: center; }
+
+.eyebrow {
+  margin: 0 0 8px; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: #e0a458;
+}
+h1 { margin: 0 0 16px; font-size: clamp(36px, 7vw, 56px); font-weight: 700; color: #fff; }
+.intro { margin: 0 0 32px; font-size: 17px; line-height: 1.55; color: #b4b4b4; }
+
+.open-viewer {
+  display: inline-block; padding: 14px 28px; border-radius: 8px;
+  font-size: 16px; font-weight: 600; text-decoration: none;
+  color: #fff; background: #4772b3;
+  transition: background 0.15s, transform 0.15s;
+}
+.open-viewer:hover { background: #5a86c8; transform: translateY(-1px); }
+.open-viewer:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
