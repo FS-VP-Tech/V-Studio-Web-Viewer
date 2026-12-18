@@ -33,6 +33,8 @@ export const state = {
   gizmoShown: true,     // G toggles this
   insetOn: true,        // V toggles the small shot-camera preview (it only shows in Perspective)
   frustumsShown: true,  // F toggles the shot cameras' frustum lines
+  uiHidden: false,      // H toggles hiding the panels and gizmo (hideui.js)
+  aoOn: true,           // O toggles ambient occlusion (ao.js)
   selectedItem: null,   // what's selected (an outliner entry), or null
 }
 
@@ -99,10 +101,10 @@ export function makeCamera() {
   return { camera, controls }
 }
 
-// Shot cameras (CineCam, CineCam.001 ...): each has its own orbit controls, roll and lens.
+// Shot cameras (Cam A, Cam B ...): each has its own orbit controls, roll and lens.
 // The last one you selected is the "shot camera": it's the one you look through with the
 // second view button / key 2, and the one the lens panel, Transform panel and preview show.
-//   cc = { camera, controls, body, frustum (lines), roll (radians), focal (mm), item (its outliner entry) }
+//   cc = { camera, controls, body, frustum (lines), roll (radians), focal (mm), sensor (an id from SENSORS), item (its outliner entry) }
 // See cameras.js.
 export const cineCams = []
 

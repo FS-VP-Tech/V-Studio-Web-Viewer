@@ -3,21 +3,34 @@
 //   core.js      renderer, scene, cameras list, gizmo and shared state
 //   blender.js   Blender <-> three.js axes, locations and rotations
 //   cameras.js   shot cameras, lens, view switching, the preview window
+//   ao.js        ambient occlusion (soft shading)
+//   colors.js    camera and object colours
 //   props.js     the models you can add (cars, stand-ins ...)
 //   outliner.js  the Scene list, selecting, the + menu and Delete
 //   history.js   undo / redo
 //   panels.js    lens and Transform panels
 //   stills.js    Save still
+//   scenes.js    saving and loading scenes
+//   storage.js   where saved scenes are kept (shared with the homepage, home.js)
+//   presets.js   the preset scenes on the homepage
+//   hideui.js    Hide UI
+//   wallframes.js  boxes on the LED wall showing what each camera sees
+//   floorplan.js Save floorplan
 import * as THREE from 'three'
 import './style.css'
 import { loader, renderer, scene, state, views, cineCams, gizmo, gizmoHelper, requestRender } from './core.js'
 import { getCameraTransform, placeCamera } from './blender.js'
-import { clip, initCameras, resetCam, setView, inset, insetRect, placeInset, shotRect, FRUSTUM_COLOR, FRUSTUM_SHOT_COLOR } from './cameras.js'
+import { clip, initCameras, resetCam, setView, inset, insetRect, placeInset, updateInsetSettings, shotRect, FRUSTUM_FAINT } from './cameras.js'
 import { addStartProps } from './props.js'
 import { initOutliner, deleteSelected } from './outliner.js'
 import { initHistory, undo, redo, recordChange, rollKeyPressed, finishCineCamSettling } from './history.js'
 import { initPanels, updateTransformPanels } from './panels.js'
 import { initStills, saveStill } from './stills.js'
+import { initScenes } from './scenes.js'
+import { initHideUi, toggleUi } from './hideui.js'
+import { findLedWall } from './wallframes.js'
+import { linkedScene } from './storage.js'
+import { renderView } from './ao.js'
 
 // Lights
 scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2))
@@ -25,12 +38,16 @@ const sun = new THREE.DirectionalLight(0xffffff, 2)
 scene.add(sun)
 
 // Build the page, in this order
-initCameras()     // preview window, view buttons, first CineCam
-addStartProps()   // the car and stand-in the scene starts with
+initCameras()     // preview window, view buttons, first camera
+// The seated people the scene starts with (START_PROPS), unless a preset or saved scene is about to load
+if (!linkedScene()?.scene) addStartProps()
 initOutliner()    // key hints, Scene list (selects the first camera)
 initHistory()     // undo for gizmo drags
 initPanels()      // lens and Transform panels
 initStills()      // Save still buttons in the lens panel
+initHideUi()      // Hide UI button
+resetCam(cineCams[0])   // the first camera (Cam A) starts at CAMERA_START (cameras.js)
+initScenes()      // Saved tab in the outliner; loads the scene picked on the homepage, if any
 
 // Load the room model from public/VStudio_Model_V2.glb
 loader.load(
@@ -38,6 +55,7 @@ loader.load(
   (gltf) => {
     const room = gltf.scene
     scene.add(room)
+    findLedWall(room)
 
     // Measure the model so the cameras suit it, whatever its size or position
     const box = new THREE.Box3().setFromObject(room)
@@ -59,9 +77,6 @@ loader.load(
     const perspForward = new THREE.Vector3(0, 0, -1).applyQuaternion(views[0].camera.quaternion)
     const perspOrbitDistance = Math.max(1, views[0].camera.position.distanceTo(center))
     views[0].controls.target.copy(views[0].camera.position).addScaledVector(perspForward, perspOrbitDistance)
-
-    // First camera (CineCam) starts at CAMERA_START (cameras.js)
-    resetCam(cineCams[0])
 
     for (const { controls } of [views[0], ...cineCams]) controls.update()
 
@@ -115,14 +130,17 @@ window.addEventListener('keydown', (e) => {
   if (key === 'q') gizmo.setSpace(gizmo.space === 'local' ? 'world' : 'local')
   if (key === 'g') {
     state.gizmoShown = !state.gizmoShown
-    gizmo.enabled = state.gizmoShown && state.active === 0
+    gizmo.enabled = state.gizmoShown && !state.uiHidden && state.active === 0
   }
 
-  // F shows / hides the cameras' frustum lines
-  if (key === 'f') {
-    state.frustumsShown = !state.frustumsShown
-    for (const cc of cineCams) cc.frustum.visible = state.frustumsShown
-  }
+  // H hides / shows the panels (not while typing in a box)
+  if (key === 'h' && !e.target.closest?.('input, textarea')) toggleUi()
+
+  // O turns ambient occlusion on / off
+  if (key === 'o') state.aoOn = !state.aoOn
+
+  // F shows / hides the cameras' frustum lines and LED wall boxes in Perspective
+  if (key === 'f') state.frustumsShown = !state.frustumsShown
 
   // Shot camera roll: [ and ] tilt it 2° (hold Shift for 10°), R levels it again
   const rollStep = THREE.MathUtils.degToRad(e.shiftKey ? 10 : 2)
@@ -168,28 +186,25 @@ renderer.setAnimationLoop(() => {
   const h = window.innerHeight
   renderer.setViewport(0, 0, w, h)
   renderer.setScissor(0, 0, w, h)
+  let mainRect = { x: 0, y: 0, width: w, height: h }
   if (state.active === 1) {
     // Shot camera: clear the whole window to black, then draw its 16:9 frame in the middle
     renderer.clear()
-    const r = shotRect()
-    renderer.setViewport(r.x, r.y, r.width, r.height)
-    renderer.setScissor(r.x, r.y, r.width, r.height)
+    mainRect = shotRect()
   }
   // A camera's body, and the gizmo, are hidden whenever we look through that camera
   for (const cc of cineCams) {
     cc.body.visible = !(state.active === 1 && cc === views[1])
-    cc.frustum.material.color.setHex(cc === views[1] ? FRUSTUM_SHOT_COLOR : FRUSTUM_COLOR)
+    cc.frustum.material.opacity = cc === views[1] ? 1 : FRUSTUM_FAINT
   }
-  gizmoHelper.visible = state.gizmoShown && !!gizmo.object && state.active !== 1
-  renderer.render(scene, views[state.active].camera)
+  gizmoHelper.visible = state.gizmoShown && !state.uiHidden && !!gizmo.object && state.active !== 1
+  renderView(views[state.active].camera, mainRect, 'main')
 
   // Small shot-camera preview (only shown while in Perspective)
   if (!inset.hidden) {
-    const r = insetRect()
-    renderer.setViewport(r.x, r.y, r.width, r.height)
-    renderer.setScissor(r.x, r.y, r.width, r.height)
+    updateInsetSettings()
     views[1].body.visible = false
     gizmoHelper.visible = false
-    renderer.render(scene, views[1].camera)
+    renderView(views[1].camera, insetRect(), 'inset')
   }
 })

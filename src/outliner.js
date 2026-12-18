@@ -1,4 +1,5 @@
-// Outliner (top-left, under the camera buttons): lists the objects; click a row to select it.
+// Outliner (top-left, under the camera buttons). Its Scene tab lists the objects; click a row
+// to select it. Its Saved tab holds the saved scenes (filled in by scenes.js).
 // Also selecting by clicking in the view, the + menu (adding) and Delete, and the key hints.
 import * as THREE from 'three'
 import { app, renderer, scene, state, views, cineCams, gizmo, requestRender } from './core.js'
@@ -58,7 +59,7 @@ export function select(item) {
   deleteButton.disabled = !canDelete(item)
   requestRender()
   const selected = item ? item.name : 'nothing'
-  hints.textContent = `Selected: ${selected}  ·  click an object to select  ·  W move · E rotate · Q world/local · G hide · F frustums · Del delete  |  Camera roll:  [ ]  · R level  ·  S save still  |  Ctrl+Z undo · Ctrl+Y redo`
+  hints.textContent = `Selected: ${selected}  ·  click an object to select  ·  W move · E rotate · Q world/local · G hide · F frustums · O shading · H hide UI · Del delete  |  Camera roll:  [ ]  · R level  ·  S save still  |  Ctrl+Z undo · Ctrl+Y redo`
 }
 
 // Cars and stand-ins can always be deleted; cameras only while there's more than one
@@ -123,6 +124,29 @@ export function restoreItem(item) {
   requestRender()
 }
 
+// Swaps everything in the scene for another set of objects (loading a saved scene, or undoing
+// that). items: their outliner entries, in order; shot: which camera is the shot camera.
+// What was there is kept in memory by the undo step.
+export function replaceScene({ items, shot }) {
+  select(null)
+  for (const cc of cineCams) {
+    cc.controls.enabled = false
+    cc.camera.removeFromParent()
+  }
+  props.clear()
+  for (const item of items) (item.isCamera ? scene : props).add(item.gizmoTarget)
+  cineCams.splice(0, cineCams.length, ...items.filter((item) => item.isCamera).map((item) => item.cam))
+
+  selectables.splice(0, selectables.length, ...items)
+  outlinerList.replaceChildren()
+  for (const item of items) {
+    if (item.outlinerRow) outlinerList.appendChild(item.outlinerRow)
+    else addOutlinerRow(item)
+  }
+  setShotCam(shot)
+  select(shot.item)
+}
+
 // Builds the key hints and the outliner, lists what's in the scene and selects the first camera
 export function initOutliner() {
   // On-screen key hints, with the name of whatever is selected
@@ -134,7 +158,10 @@ export function initOutliner() {
   outliner.id = 'outliner'
   outliner.innerHTML = `
     <div class="outliner-header">
-      <span class="outliner-title">Scene</span>
+      <span class="outliner-tabs" role="tablist">
+        <button type="button" role="tab" class="outliner-tab" data-tab="scene" aria-selected="true" title="What's in the scene">Scene</button>
+        <button type="button" role="tab" class="outliner-tab" data-tab="saved" aria-selected="false" title="Save the scene, or load a saved one">Saved</button>
+      </span>
       <span class="outliner-tools">
         <button type="button" class="outliner-delete" title="Delete the selected object (Del)" disabled>
           <svg viewBox="0 0 16 16" width="13" height="13"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v5M9.2 6.5v5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
@@ -142,14 +169,24 @@ export function initOutliner() {
         <button type="button" class="outliner-add" title="Add an object" aria-expanded="false">+</button>
       </span>
     </div>
+    <div class="outliner-page" data-page="scene" role="tabpanel">
     <div class="outliner-add-menu" hidden>
       ${ADD_MENU_CATEGORIES.map((cat) => addMenuGroup(cat.name, [
         ...(cat.id === 'studio' ? [['camera', 'Camera', 'camera']] : []),   // cameras are listed under Studio
         ...Object.entries(PROP_TYPES).filter(([, t]) => t.category === cat.id).map(([type, t]) => [type, t.name, t.icon]),
       ])).join('')}
     </div>
-    <div class="outliner-list"></div>`
+    <div class="outliner-list"></div>
+    </div>
+    <div class="outliner-page" data-page="saved" role="tabpanel" hidden></div>`
   app.appendChild(outliner)
+  // Tabs: show one page at a time. The bin and + belong to the Scene tab.
+  const tabs = outliner.querySelectorAll('.outliner-tab')
+  tabs.forEach((tab) => tab.addEventListener('click', () => {
+    tabs.forEach((t) => t.setAttribute('aria-selected', t === tab))
+    outliner.querySelectorAll('.outliner-page').forEach((page) => { page.hidden = page.dataset.page !== tab.dataset.tab })
+    outliner.querySelector('.outliner-tools').hidden = tab.dataset.tab !== 'scene'
+  }))
   // Headings open and close their group
   outliner.querySelectorAll('.outliner-add-heading').forEach((heading) => heading.addEventListener('click', () => {
     const open = heading.getAttribute('aria-expanded') !== 'true'
@@ -180,7 +217,7 @@ export function initOutliner() {
   let pressAt = null
   renderer.domElement.addEventListener('pointerdown', (e) => {
     // Ignore presses that grab the gizmo itself
-    pressAt = state.active === 0 && state.gizmoShown && !gizmo.axis && !gizmo.dragging ? { x: e.clientX, y: e.clientY } : null
+    pressAt = state.active === 0 && state.gizmoShown && !state.uiHidden && !gizmo.axis && !gizmo.dragging ? { x: e.clientX, y: e.clientY } : null
   })
   renderer.domElement.addEventListener('pointerup', (e) => {
     if (!pressAt || Math.hypot(e.clientX - pressAt.x, e.clientY - pressAt.y) > 4) return

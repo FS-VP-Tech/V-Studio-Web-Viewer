@@ -1,12 +1,13 @@
 // --- Undo / redo (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z) ---
-// Keeps the last 3 changes to the cameras (position, rotation, roll, lens) and the props,
-// including adding an object (undo takes it out again) and deleting one (undo brings it back).
+// Keeps the last 3 changes to the cameras (position, rotation, roll, lens, sensor) and the props,
+// including adding an object (undo takes it out again), deleting one (undo brings it back)
+// and loading a saved scene (undo brings back the one before).
 // Orbiting the Perspective view, switching cameras and selecting are not recorded.
 // One action = one step: a whole gizmo drag, spin-box scrub or burst of roll key presses.
 import * as THREE from 'three'
 import { state, views, gizmo } from './core.js'
-import { setCamFocal } from './cameras.js'
-import { select, removeItem, restoreItem } from './outliner.js'
+import { setCamFocal, setCamSensor } from './cameras.js'
+import { select, removeItem, restoreItem, replaceScene } from './outliner.js'
 
 const UNDO_LIMIT = 3
 const undoStack = []
@@ -14,7 +15,7 @@ const redoStack = []
 let pendingChange = null     // { item, before } while an action is in progress
 let cineCamSettling = null   // a camera still gliding after you let go of its view (see finishCineCamSettling)
 
-function captureState(item) {
+export function captureState(item) {
   if (item.isCamera) {
     const cc = item.cam
     return {
@@ -22,6 +23,7 @@ function captureState(item) {
       target: cc.controls.target.clone(),
       roll: cc.roll,
       focal: cc.focal,
+      sensor: cc.sensor,
     }
   }
   return { position: item.gizmoTarget.position.clone(), quaternion: item.gizmoTarget.quaternion.clone() }
@@ -31,10 +33,10 @@ function sameState(a, b) {
   const close = (x, y) => x.distanceTo(y) < 1e-6
   if (!close(a.position, b.position)) return false
   if (a.quaternion) return Math.abs(a.quaternion.dot(b.quaternion)) > 1 - 1e-9
-  return close(a.target, b.target) && Math.abs(a.roll - b.roll) < 1e-9 && a.focal === b.focal
+  return close(a.target, b.target) && Math.abs(a.roll - b.roll) < 1e-9 && a.focal === b.focal && a.sensor === b.sensor
 }
 
-function applyState(item, saved) {
+export function applyState(item, saved) {
   if (item.isCamera) {
     const cc = item.cam
     const { camera, controls } = cc
@@ -47,6 +49,7 @@ function applyState(item, saved) {
     controls.update()
     controls.enableDamping = true
     cc.roll = saved.roll
+    setCamSensor(cc, saved.sensor)
     setCamFocal(cc, saved.focal)
   } else {
     item.gizmoTarget.position.copy(saved.position)
@@ -128,6 +131,7 @@ export function undo() {
   const step = undoStack.pop()
   if (!step) return
   redoStack.push(step)
+  if (step.scene) return replaceScene(step.before)
   if (step.added) return removeItem(step.item)
   if (step.deleted) restoreItem(step.item)
   else applyState(step.item, step.before)
@@ -139,6 +143,7 @@ export function redo() {
   const step = redoStack.pop()
   if (!step) return
   undoStack.push(step)
+  if (step.scene) return replaceScene(step.after)
   if (step.deleted) return removeItem(step.item)
   if (step.added) restoreItem(step.item)
   else applyState(step.item, step.after)

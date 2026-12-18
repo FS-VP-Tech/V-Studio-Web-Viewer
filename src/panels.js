@@ -1,20 +1,21 @@
-// Right-hand column: the lens panel (shot camera's focal length) and the Transform panels
+// Right-hand column: the lens panel (shot camera's focal length and sensor) and the Transform panels
 import * as THREE from 'three'
 import { app, state, views } from './core.js'
-import { FOCAL_MIN, FOCAL_MAX, FOCAL_PRESETS, setCamFocal, setCamTransform } from './cameras.js'
+import { FOCAL_MIN, FOCAL_MAX, FOCAL_PRESETS, SENSORS, setCamFocal, setCamSensor, setCamTransform } from './cameras.js'
 import { getCameraTransform, getObjectTransform, setObjectTransform } from './blender.js'
 import { beginChange, continueChange, endChange, recordChange } from './history.js'
 
 // Filled in by initPanels. stills.js adds its buttons to the bottom of focalPanel.
 export let focalPanel = null
-let sidePanels, focalSlider, focalReadout, focalTitle, cameraPanel, propPanel
+let sidePanels, sensorMenu, focalSlider, focalReadout, focalTitle, cameraPanel, propPanel
 
 // Shows the shot camera's name and lens in the panel
 export function refreshLensPanel() {
   if (!focalPanel) return
-  const { focal, camera } = views[1]
+  const { focal, sensor, camera } = views[1]
   focalTitle.textContent = `${camera.name} lens`
   focalSlider.value = focal
+  sensorMenu.value = sensor
   focalReadout.textContent = `${focal} mm`
   focalPanel.querySelectorAll('.presets button').forEach((b) => b.classList.toggle('active', +b.textContent === focal))
 }
@@ -186,13 +187,17 @@ export function updateTransformPanels() {
 
 // Builds the right-hand column
 export function initPanels() {
-  // Lens panel: focal length (mm) of the shot camera
+  // Lens panel: focal length (mm) and sensor of the shot camera
   focalPanel = document.createElement('div')
   focalPanel.id = 'focal-panel'
   focalPanel.innerHTML = `
     <div class="row"><span></span><strong></strong></div>
     <input type="range" min="${FOCAL_MIN}" max="${FOCAL_MAX}" step="1" aria-label="Shot camera focal length">
-    <div class="presets">${FOCAL_PRESETS.map((mm) => `<button type="button">${mm}</button>`).join('')}</div>`
+    <div class="presets">${FOCAL_PRESETS.map((mm) => `<button type="button">${mm}</button>`).join('')}</div>
+    <label class="sensor">Sensor
+      <select title="The shot camera's sensor size">${Object.entries(SENSORS).map(([id, s]) =>
+        `<option value="${id}">${s.name} (${s.width} × ${s.height})</option>`).join('')}</select>
+    </label>`
   sidePanels = document.createElement('div')
   sidePanels.id = 'side-panels'
   app.appendChild(sidePanels)
@@ -200,6 +205,13 @@ export function initPanels() {
   focalSlider = focalPanel.querySelector('input')
   focalReadout = focalPanel.querySelector('strong')
   focalTitle = focalPanel.querySelector('.row span')
+  sensorMenu = focalPanel.querySelector('select')
+  sensorMenu.addEventListener('change', () => {
+    recordChange(views[1].item, () => setCamSensor(views[1], sensorMenu.value))
+    sensorMenu.blur()   // so the next key press is a shortcut again
+  })
+  // Typing to pick from the list shouldn't set off the viewer's keyboard shortcuts
+  sensorMenu.addEventListener('keydown', (e) => { if (!e.ctrlKey && !e.metaKey) e.stopPropagation() })
   // Undo: a whole slider drag is one step (it starts on the first change, ends on release)
   focalSlider.addEventListener('input', () => {
     continueChange(views[1].item)

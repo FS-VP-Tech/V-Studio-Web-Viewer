@@ -23,3 +23,22 @@ h1 { margin: 0 0 16px; font-size: clamp(36px, 7vw, 56px); font-weight: 700; colo
 }
 .open-viewer:hover { background: #5a86c8; transform: translateY(-1px); }
 .open-viewer:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+/* Presets and Saved scenes menus (filled in by home.js; each is hidden while it's empty) */
+.scene-menu { max-width: 380px; margin: 36px auto 0; text-align: left; }
+.scene-menu[hidden] { display: none; }
+.scene-menu + .scene-menu { margin-top: 24px; }
+.scene-menu h2 { margin: 0 0 8px; padding: 0 14px; font-size: 13px; font-weight: 600; color: #999; }
+.scene-menu ul {
+  margin: 0; padding: 4px; max-height: 264px; overflow-y: auto; scrollbar-width: thin; list-style: none;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px;
+}
+.scene-menu a {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+  padding: 11px 10px; border-radius: 5px; text-decoration: none; color: #e6e6e6;
+}
+.scene-menu a:hover { background: #4772b3; color: #fff; }
+.scene-menu a:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.scene-menu .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; }
+.scene-menu .detail { flex-shrink: 0; font-size: 12px; color: #999; }
+.scene-menu a:hover .detail { color: #dce6f5; }
